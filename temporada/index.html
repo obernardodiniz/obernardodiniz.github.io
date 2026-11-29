@@ -229,22 +229,38 @@ img.miniatura:not([src]) { color: transparent; font-size: 0; }
 .folha .grupo { box-shadow: none; }
 
 /* calendário */
-.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.cal .sem { text-align: center; font-size: 12px; font-weight: 700; color: var(--suave); padding-bottom: 4px; }
-.dia {
-  position: relative; aspect-ratio: 1 / 1.05; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-weight: 600; font-size: 15px; background: var(--fundo); transition: transform .2s var(--mola), background .3s, color .3s, box-shadow .3s;
-}
-.dia:active { transform: scale(.9); }
+.agenda { padding: 16px 12px 14px; }
+.agenda-resumo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 4px 14px; padding-bottom: 14px; border-bottom: 1px solid var(--linha); }
+.agenda-resumo div { display: flex; flex-direction: column; align-items: center; }
+.agenda-resumo div + div { border-left: 1px solid var(--linha); }
+.agenda-resumo b { font-size: 20px; font-weight: 750; letter-spacing: -.02em; }
+.agenda-resumo span { font-size: 12px; color: var(--suave); font-weight: 600; }
+/* grade sem espaço entre colunas, para as faixas das hospedagens ficarem contínuas */
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 6px; }
+.cal .sem { text-align: center; font-size: 11px; font-weight: 700; color: var(--suave); padding-bottom: 6px; }
+.dia { position: relative; height: 44px; display: grid; place-items: center; font-size: 15px; font-weight: 600; color: var(--tinta); }
 .dia.fora { visibility: hidden; }
-.dia.hoje { box-shadow: inset 0 0 0 2px var(--coral); }
-.dia.ocupado { background: var(--mar); color: var(--sobre-mar); }
-.dia.ocupado.alt { background: var(--mar2); }
-.dia.bloqueado { background: repeating-linear-gradient(135deg, var(--cinza-claro) 0 6px, var(--fundo2) 6px 12px); color: var(--suave); }
-.dia.escolhido { transform: scale(1.08); box-shadow: 0 8px 18px var(--brilho), inset 0 0 0 2px var(--tinta); z-index: 1; }
-.dia small { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; opacity: .9; }
-.legenda { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; color: var(--suave); }
-.legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; }
+.dia .n {
+  position: relative; z-index: 1; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  transition: transform .2s var(--mola), box-shadow .2s;
+}
+.dia:active .n { transform: scale(.88); }
+.banda { position: absolute; top: 50%; height: 36px; transform: translateY(-50%); }
+.banda.esq { left: 0; right: 50%; }
+.banda.dir { left: 50%; right: 0; }
+.banda.reserva { background: var(--mar-claro); }
+.banda.bloqueio { background: repeating-linear-gradient(135deg, var(--cinza-claro) 0 5px, transparent 5px 10px); }
+.dia:has(.banda.reserva) .n { color: var(--mar); }
+.dia.chega .n, .dia.chega:has(.banda.reserva) .n { background: var(--gradiente); color: var(--sobre-mar); box-shadow: 0 4px 10px var(--brilho); }
+.dia.sai .n { background: var(--cartao); color: var(--mar); box-shadow: inset 0 0 0 2px var(--mar); }
+.dia.hoje .n { box-shadow: inset 0 0 0 2px var(--coral); }
+.dia.hoje.chega .n { box-shadow: 0 0 0 2px var(--cartao), 0 0 0 4px var(--coral); }
+.dia.escolhido .n { box-shadow: 0 0 0 2px var(--cartao), 0 0 0 4px var(--tinta); }
+.legenda { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; margin-top: 14px; font-size: 12px; font-weight: 600; color: var(--suave); }
+.legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.legenda .l-chega { background: var(--gradiente); }
+.legenda .l-sai { box-shadow: inset 0 0 0 2px var(--mar); }
+.legenda .l-bloq { border-radius: 3px; background: repeating-linear-gradient(135deg, var(--suave) 0 2px, transparent 2px 4px); }
 
 /* barras do ano */
 .barras { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; align-items: end; height: 120px; margin-top: 8px; }

@@ -447,40 +447,44 @@ function linhaReserva(r) {
     <div class="fim"><b class="num">${r.valor != null && r.situacao !== "cancelada" ? brl(liquidoDa(r)) : "—"}</b><span class="estado ${cls}">${estado}</span></div></div>`;
 }
 
+// Agenda: cada hospedagem é uma faixa contínua da chegada à saída, como nos calendários de reserva.
+// Círculo cheio = chegada; círculo vazado = saída; faixa listrada = data bloqueada no Airbnb.
 function telaCalendario() {
   const ini = dia(`${mesSel}-01`), fim = dia(`${somarMes(mesSel, 1)}-01`);
   const semanaIni = new Date(ini * 864e5).getUTCDay();
   const ativas = D.reservas.filter((r) => r.situacao !== "cancelada");
-  const ordem = reservas().filter((r) => r.situacao !== "cancelada");
-  const hojeN = dia(hoje());
+  const noite = (d) => ativas.find((x) => dia(x.entrada) <= d && d < dia(x.saida));
+  const hojeN = dia(hoje()), r = resumoMes(mesSel);
   let celulas = SEMANA.map((s) => `<div class="sem">${s}</div>`).join("") + `<div class="dia fora"></div>`.repeat(semanaIni);
   for (let d = ini; d < fim; d++) {
-    const r = ativas.find((x) => dia(x.entrada) <= d && d < dia(x.saida));
-    const sai = ordem.find((x) => dia(x.saida) === d);
-    let cls = "dia", marca = "";
-    if (r && r.tipo === "bloqueio") cls += " bloqueado";
-    else if (r) { cls += " ocupado" + (ordem.indexOf(r) % 2 ? " alt" : ""); if (dia(r.entrada) === d) marca = "entra"; }
-    if (!marca && sai) marca = "sai";
-    if (d === hojeN) cls += " hoje";
-    if (diaSel === d) cls += " escolhido";
-    celulas += `<button class="${cls}" data-acao="dia" data-dia="${d}"><span>${new Date(d * 864e5).getUTCDate()}</span>${marca ? `<small>${marca}</small>` : ""}</button>`;
+    const antes = noite(d - 1), agora = noite(d);
+    const chega = agora && agora.tipo === "reserva" && dia(agora.entrada) === d;
+    const sai = antes && antes.tipo === "reserva" && dia(antes.saida) === d;
+    const cls = ["dia", d === hojeN && "hoje", diaSel === d && "escolhido", chega && "chega", sai && !chega && "sai"].filter(Boolean).join(" ");
+    celulas += `<button class="${cls}" data-acao="dia" data-dia="${d}" aria-label="${dataCurta(deDia(d))}${chega ? ", chegada" : sai ? ", saída" : agora ? ", ocupado" : ""}">
+      ${antes ? `<i class="banda esq ${antes.tipo}"></i>` : ""}${agora ? `<i class="banda dir ${agora.tipo}"></i>` : ""}
+      <span class="n">${new Date(d * 864e5).getUTCDate()}</span></button>`;
   }
-  const doMes = reservas().filter((r) => dia(r.entrada) < fim && dia(r.saida) > ini);
+  const doMes = reservas().filter((x) => dia(x.entrada) < fim && dia(x.saida) > ini);
   let detalhe = "";
   if (diaSel != null && diaSel >= ini && diaSel < fim) {
-    const r = ativas.find((x) => dia(x.entrada) <= diaSel && diaSel < dia(x.saida));
-    detalhe = titulo(dataCurta(deDia(diaSel))) + (r ? (r.tipo === "bloqueio"
-      ? `<div class="cartao pequeno">Data bloqueada no Airbnb (sem hóspede).</div>` : grupo(linhaReserva(r))) : `<div class="cartao pequeno">Noite livre.</div>`);
+    const x = noite(diaSel) || ativas.find((y) => y.tipo === "reserva" && dia(y.saida) === diaSel);
+    detalhe = titulo(dataCurta(deDia(diaSel))) + (x ? (x.tipo === "bloqueio"
+      ? `<div class="cartao pequeno">Data bloqueada no Airbnb (sem hóspede).</div>` : grupo(linhaReserva(x))) : `<div class="cartao pequeno">Noite livre.</div>`);
   }
-  return `${cabecalho("Agenda", `${plural(resumoMes(mesSel).ocupadas, "noite ocupada", "noites ocupadas")} no mês`)}
+  const ocup = r.diasMes ? Math.round((r.ocupadas / r.diasMes) * 100) : 0;
+  const lido = D.config.calendario_lido_em || D.config.robo_visto_em;
+  return `${cabecalho("Agenda", "")}
   ${barraMes()}
-  <section class="cartao"><div class="cal">${celulas}</div>
-    <div class="legenda"><span><i style="background:var(--mar)"></i>Reservado</span><span><i style="background:var(--cinza-claro)"></i>Bloqueado</span><span><i style="box-shadow:inset 0 0 0 2px var(--coral)"></i>Hoje</span></div>
+  <section class="cartao agenda">
+    <div class="agenda-resumo"><div><b class="num">${ocup}%</b><span>ocupado</span></div><div><b class="num">${r.ocupadas}</b><span>${r.ocupadas === 1 ? "noite" : "noites"}</span></div><div><b class="num">${doMes.length}</b><span>${doMes.length === 1 ? "hospedagem" : "hospedagens"}</span></div></div>
+    <div class="cal">${celulas}</div>
+    <div class="legenda"><span><i class="l-chega"></i>Chegada</span><span><i class="l-sai"></i>Saída</span><span><i class="l-bloq"></i>Bloqueado</span></div>
   </section>
   ${detalhe}
   ${titulo("Reservas do mês")}
   ${doMes.length ? grupo(doMes.map(linhaReserva).join("")) : `<div class="cartao vazio">${I.cal}Nenhuma reserva neste mês.</div>`}
-  ${ehAdm() && D.config.robo_visto_em ? `<div class="pequeno" style="text-align:center;margin-top:10px">Calendário do Airbnb conferido ${quando(D.config.robo_visto_em)}.</div>` : ""}`;
+  ${ehAdm() && lido ? `<div class="pequeno" style="text-align:center;margin-top:10px">Airbnb conferido ${quando(lido)}.</div>` : ""}`;
 }
 
 function telaReservas() {
