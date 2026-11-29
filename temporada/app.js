@@ -559,8 +559,10 @@ function telaCustos() {
   const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
   return `${cabecalho("Custos", "")}
   ${barraMes()}
-  <section class="cartao"><h2>Total do mês</h2><div style="font-size:30px;font-weight:750;letter-spacing:-.02em" class="num">${brl(r.custos)}</div>
-    ${cats.length ? `<div class="linhas" style="margin-top:8px">${cats.map(([k, v]) => `<div class="linha"><span>${esc(k)}</span><span class="num">${brl(v)}</span></div>`).join("")}</div>` : ""}</section>
+  <section class="cartao total-custos"><div class="recebido"><span>Gastos do mês</span><b>${brl(r.custos)}</b></div>
+    ${cats.length ? cats.map(([k, v]) => `<div class="fluxo">${tile(catDesenho(k), k === CAIXA ? "verde" : "")}<span class="meio">${esc(k)}
+      <span class="trilho verde"><i style="width:${Math.max(2, Math.round((v / (cats[0][1] || 1)) * 100))}%"></i></span></span><span class="num">${brl(v)}</span></div>`).join("")
+      : `<p class="pequeno" style="margin:6px 0 0">Nenhum gasto lançado neste mês.</p>`}</section>
   ${cartaoCaixa()}
   ${r.cs.length ? titulo("Lançamentos do mês") + grupo(r.cs.slice().reverse().map(linhaCusto).join("")) : `<div class="cartao vazio">${I.nota}Nenhum custo em ${MESES[+mesSel.slice(5) - 1]}.</div>`}`;
 }
@@ -576,34 +578,41 @@ function quando(iso) {
 }
 
 // Versão do app (trocar a cada publicação): aparece no pé de Ajustes, para conferir se o celular já atualizou.
-const VERSAO = "29/11/2026 · início novo";
+const VERSAO = "29/11/2026 · ajustes e custos novos";
 const rodapeVersao = `<p class="versao">Versão ${VERSAO}</p>`;
 
+// Ajustes como lista de configurações agrupada (ícone | nome e situação | seta), no mesmo padrão das outras listas.
+const seta = `<span class="seta">${I.dir}</span>`;
+const linhaAjuste = (acao, desenho, nome, sub, { verde = false, perigo = false, fim = seta } = {}) =>
+  `<div class="fila ajuste${perigo ? " perigo" : ""}" role="button" tabindex="0" data-acao="${acao}">${tile(desenho, verde ? "verde" : perigo ? "vermelho" : "")}
+    <div class="meio"><div class="titulo">${nome}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="fim">${fim}</div></div>`;
+
 function telaAjustes() {
-  const meuLink = `<section class="cartao"><h2>Meu acesso</h2>
-    <div class="fluxo">${tile('<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>', D.eu.tem_codigo ? "verde" : "")}
-      <span class="meio">Código de acesso<span class="pequeno">${D.eu.tem_codigo ? "Ativo · entra em qualquer navegador" : "Para entrar em outro navegador"}</span></span>
-      <button class="chip" data-acao="codigo">${D.eu.tem_codigo ? "Trocar" : "Criar"}</button></div>
-    <div class="botoes-fim" style="margin-top:10px"><button class="botao claro" data-acao="conectar-aparelho" style="flex:2">${I.mais} Outro aparelho</button><button class="botao perigo" data-acao="sair">Sair</button></div></section>`;
-  if (!ehAdm()) return `${cabecalho("Ajustes", "")}${meuLink}${rodapeVersao}`;
   const c = D.config, rel = c.robo_relato || {};
-  return `${cabecalho("Ajustes", "")}
-  <section class="cartao"><h2>Imóvel</h2>
-    <label class="campo"><span>Nome do imóvel</span><input id="cfg-nome" value="${esc(c.nome)}" maxlength="60"></label>
-    <div class="dupla"><label class="campo"><span>Taxa de adm. (%)</span><input id="cfg-pct" inputmode="decimal" value="${(c.pct_admin_bp / 100).toLocaleString("pt-BR")}"></label>
-    <label class="campo"><span>Limpeza padrão (R$)</span><input id="cfg-limpeza" inputmode="decimal" value="${mostrarReais(c.limpeza_padrao)}"></label></div>    <button class="botao cheio" data-acao="salvar-config">Salvar</button></section>
-  <section class="cartao"><h2>Quem tem acesso</h2><div id="pessoas"><div class="esqueleto" style="height:60px"></div></div></section>
-  <section class="cartao"><h2>Airbnb</h2>
-    <div class="fluxo">${tile(ABAS[1][2], c.calendario_ligado && !c.calendario_erro ? "verde" : "")}
-      <span class="meio">Reservas e datas<span class="pequeno">${!c.calendario_ligado ? "Desligado" : c.calendario_erro ? `Erro: ${esc(c.calendario_erro)}`
-        : c.calendario_lido_em ? `Automático · lido ${quando(c.calendario_lido_em)}` : "Conectado · primeira leitura em instantes"}</span></span>
-      <button class="chip" data-acao="calendario">${c.calendario_ligado ? "Ajustar" : "Conectar"}</button></div>
-    <div class="fluxo">${tile('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>', c.robo_ligado && c.robo_visto_em ? "verde" : "")}
-      <span class="meio">Valores (e-mail)<span class="pequeno">${!c.robo_ligado ? "Desligado" : c.robo_visto_em ? `Automático · lido ${quando(c.robo_visto_em)}` : "Esperando o robô rodar no Google"}</span></span>
-      <button class="chip" data-acao="robo-instalar">${c.robo_ligado ? "Ajustar" : "Ligar"}</button></div>
-    ${(rel.avisos || []).slice(0, 3).map((a) => `<div class="selo aviso" style="white-space:normal;margin-top:8px;display:block;border-radius:12px;padding:8px 10px">${esc(a)}</div>`).join("")}
-  </section>
-  ${meuLink}${rodapeVersao}`;
+  const meuAcesso = titulo("Meu acesso") + grupo(
+    linhaAjuste("codigo", '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>', "Código de acesso",
+      D.eu.tem_codigo ? "Ativo · entra em qualquer navegador" : "Para entrar em outro navegador", { verde: D.eu.tem_codigo })
+    + linhaAjuste("conectar-aparelho", '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>', "Outro aparelho", "Convite de uso único para você")
+    + linhaAjuste("sair", '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/>', "Sair deste aparelho", "", { perigo: true, fim: "" }));
+  if (!ehAdm()) return `${cabecalho("Ajustes", `${esc(D.eu.nome)} · proprietário`)}${meuAcesso}${rodapeVersao}`;
+  const calSub = !c.calendario_ligado ? "Desligado" : c.calendario_erro ? `Erro: ${esc(c.calendario_erro)}`
+    : c.calendario_lido_em ? `Automático · lido ${quando(c.calendario_lido_em)}` : "Conectado · primeira leitura em instantes";
+  const roboSub = !c.robo_ligado ? "Desligado" : c.robo_visto_em ? `Automático · lido ${quando(c.robo_visto_em)}` : "Esperando o robô rodar no Google";
+  return `${cabecalho("Ajustes", `${esc(D.eu.nome)} · administra`)}
+  ${titulo("Imóvel")}
+  <div class="grupo">
+    <label class="fila campo-linha"><span class="meio"><span class="titulo">Nome</span></span><input id="cfg-nome" value="${esc(c.nome)}" maxlength="60"></label>
+    <label class="fila campo-linha"><span class="meio"><span class="titulo">Administração (%)</span></span><input id="cfg-pct" inputmode="decimal" value="${(c.pct_admin_bp / 100).toLocaleString("pt-BR")}"></label>
+    <label class="fila campo-linha"><span class="meio"><span class="titulo">Limpeza padrão (R$)</span></span><input id="cfg-limpeza" inputmode="decimal" value="${mostrarReais(c.limpeza_padrao)}"></label>
+  </div>
+  <button class="botao cheio" data-acao="salvar-config">Salvar</button>
+  ${titulo("Quem tem acesso")}
+  <div class="grupo" id="pessoas"><div class="esqueleto" style="height:140px;margin:0;border-radius:0"></div></div>
+  ${titulo("Airbnb")}
+  ${grupo(linhaAjuste("calendario", ABAS[1][2], "Reservas e datas", calSub, { verde: c.calendario_ligado && !c.calendario_erro })
+    + linhaAjuste("robo-instalar", '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>', "Valores (e-mail)", roboSub, { verde: c.robo_ligado && !!c.robo_visto_em }))}
+  ${(rel.avisos || []).slice(0, 3).map((a) => `<p class="aviso-linha">${esc(a)}</p>`).join("")}
+  ${meuAcesso}${rodapeVersao}`;
 }
 
 const MAX_PESSOAS = 3;
@@ -612,15 +621,14 @@ async function listarPessoas() {
   const caixa = $("#pessoas"); if (!caixa) return;
   try {
     pessoas = await rpc("ab_pessoas_listar", { p_token: token });
-    const situacao = (p) => p.aparelhos ? `${plural(p.aparelhos, "aparelho", "aparelhos")} · entrou ${quando(p.visto_em)}`
-      : p.convite_aberto ? "convite enviado, ainda não entrou" : "sem aparelho conectado";
-    caixa.innerHTML = pessoas.map((p) => `<button class="pessoa" data-acao="abrir-pessoa" data-id="${p.id}">
+    const situacao = (p) => p.aparelhos ? plural(p.aparelhos, "aparelho", "aparelhos") : p.convite_aberto ? "convite enviado" : "sem aparelho";
+    caixa.innerHTML = pessoas.map((p) => `<div class="fila ajuste" role="button" tabindex="0" data-acao="abrir-pessoa" data-id="${p.id}">
       <span class="avatar">${esc(p.nome.trim()[0] || "?").toUpperCase()}</span>
-      <span class="meio"><b>${esc(p.nome)}</b><span class="pequeno">${p.papel === "admin" ? "Administra" : "Proprietário · só vê"} · ${situacao(p)}</span></span>
-      ${p.id === D.eu.id ? `<span class="selo neutro">Você</span>` : `<span class="seta">${I.dir}</span>`}</button>`).join("")
+      <div class="meio"><div class="titulo">${esc(p.nome)}</div><div class="sub">${p.papel === "admin" ? "Administra" : "Proprietário"} · ${situacao(p)}</div></div>
+      <div class="fim">${p.id === D.eu.id ? `<span class="estado">Você</span>` : seta}</div></div>`).join("")
       + (pessoas.length < MAX_PESSOAS
-        ? `<button class="botao claro cheio" data-acao="nova-pessoa" style="margin-top:12px">${I.mais} Convidar pessoa</button>`
-        : `<p class="pequeno" style="margin:10px 2px 0">${MAX_PESSOAS} de ${MAX_PESSOAS} acessos em uso. Ninguém mais entra.</p>`);
+        ? linhaAjuste("nova-pessoa", '<path d="M12 5v14M5 12h14"/>', "Convidar pessoa", `${pessoas.length} de ${MAX_PESSOAS} acessos em uso`, { verde: true })
+        : `<p class="aviso-linha" style="margin:0;padding:10px 14px">${MAX_PESSOAS} de ${MAX_PESSOAS} acessos em uso. Ninguém mais entra.</p>`);
   } catch (e) { caixa.innerHTML = `<p class="pequeno">${esc(traduzir(e))}</p>`; }
 }
 
@@ -832,18 +840,28 @@ function folhaReserva(r) {
   });
 }
 
+// Hospedagem vista pelo proprietário: o líquido em destaque e, embaixo, a mesma barra dividida do Início.
 function verReserva(r) {
-  const k = contas(r);
-  const ligados = custosDa(r);
-  const saidas = [["Taxa de limpeza", DESENHO_TAXA_LIMPEZA, k.limpeza], ["Taxa de administração", DESENHO_ADM, k.adm],
-    ...ligados.filter((c) => !pagoComCaixa(c)).map((c) => [c.descricao, catDesenho(tipoDe(c)), c.valor])].filter((x) => x[2] > 0);
-  const { f } = abrirFolha(`<h3>${esc(r.hospede || "Reserva")}</h3>
-    <p class="pequeno" style="margin-top:-8px">${dataCurta(r.entrada)} → ${dataCurta(r.saida)} · ${plural(noites(r), "noite", "noites")}</p>
-    <div class="fluxo entrada">${tile('<path d="M12 19V5M6 11l6-6 6 6"/>', "verde")}<span class="meio">Recebido do Airbnb</span><b class="num">${r.valor != null ? brl(k.valor) : "a lançar"}</b></div>
-    ${saidas.map(([nome, desenho, valor]) => `<div class="fluxo">${tile(desenho)}<span class="meio">${esc(nome)}</span><span class="num menos">− ${brl(valor)}</span></div>`).join("")}
-    <div class="fluxo total"><span class="meio">Líquido</span><b class="num">${r.valor != null ? brl(liquidoDa(r)) : "—"}</b></div>
+  const k = contas(r), ligados = custosDa(r), gastos = ligados.filter((c) => !pagoComCaixa(c));
+  const totalGastos = gastos.reduce((s, c) => s + c.valor, 0), temValor = r.valor != null && r.situacao !== "cancelada";
+  const liquido = temValor ? liquidoDa(r) : null;
+  const partes = [["Taxa de limpeza", k.limpeza, "p1"], ["Taxa de administração", k.adm, "p2"], ["Gastos com o imóvel", totalGastos, "p3"], ["Líquido", Math.max(0, liquido || 0), "p4"]];
+  const total = partes.reduce((s, p) => s + p[1], 0) || 1, fatia = (v) => `${Math.round((v / total) * 100)}%`;
+  const [estado, cls] = estadoReserva(r);
+  const { f } = abrirFolha(`<h3>${esc(r.hospede || (r.codigo ? "Hóspede do Airbnb" : "Hospedagem"))}</h3>
+    <p class="pequeno" style="margin-top:-8px">${periodo(r)} · ${plural(noites(r), "noite", "noites")}${cls ? ` · <span class="estado ${cls}">${estado}</span>` : ""}</p>
+    <div class="folha-liquido"><span>Líquido desta hospedagem</span><b>${temValor ? brl(liquido) : "Valor a lançar"}</b></div>
+    ${temValor ? `<div class="para-onde">
+      <div class="recebido"><span>Recebido</span><b class="num">${brl(k.valor)}</b></div>
+      <div class="dividida" role="img" aria-label="${partes.filter((p) => p[1] > 0).map((p) => `${p[0]}: ${brl(p[1])}`).join("; ")}">
+        ${partes.filter((p) => p[1] > 0).map((p) => `<i class="${p[2]}" style="flex-grow:${p[1]}"></i>`).join("")}</div>
+      <div class="partes">
+        ${partes.slice(0, 3).filter((p) => p[1] > 0).map((p) => `<div class="parte"><i class="ponto-cor ${p[2]}"></i><span class="meio">${p[0]} <em>${fatia(p[1])}</em></span><span class="num">− ${brl(p[1])}</span></div>
+          ${p[2] === "p3" ? gastos.map((c) => `<div class="parte sub"><span class="meio">${esc(c.descricao)}</span><span class="num">${brl(c.valor)}</span></div>`).join("") : ""}`).join("")}
+        <div class="parte total"><i class="ponto-cor p4"></i><span class="meio">Líquido</span><b class="num">${brl(liquido)}</b></div>
+      </div></div>` : ""}
     ${ligados.some((c) => c.arquivo_id) ? titulo("Notas") + grupo(ligados.filter((c) => c.arquivo_id).map(linhaCusto).join("")) : ""}
-    ${r.obs ? `<p class="pequeno">${esc(r.obs)}</p>` : ""}`);
+    ${r.obs ? `<p class="pequeno" style="margin-top:12px">${esc(r.obs)}</p>` : ""}`);
   carregarMiniaturas(f);
 }
 
