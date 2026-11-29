@@ -334,7 +334,9 @@ function telaInicio() {
   const fatia = (v) => `${Math.round((v / totalPartes) * 100)}%`;
   const prox = proximas[0];
   const diasAte = prox ? dia(prox.entrada) - dia(hoje()) : 0;
-  const quandoProx = !prox ? "" : diasAte <= 0 ? "Hospedado agora" : diasAte === 1 ? "Chega amanhã" : `Chega em ${diasAte} dias`;
+  const hospedadoAgora = prox && diasAte <= 0;
+  const diasParaSair = prox ? dia(prox.saida) - dia(hoje()) : 0;
+  const quandoProx = !prox ? "" : hospedadoAgora ? (diasParaSair === 1 ? "Sai amanhã" : `Sai em ${diasParaSair} dias`) : diasAte === 1 ? "Chega amanhã" : `Chega em ${diasAte} dias`;
   // Para onde foi o dinheiro: taxas e cada tipo de custo, do maior para o menor.
   const porTipo = {};
   r.cs.filter((c) => !pagoComCaixa(c)).forEach((c) => { porTipo[tipoDe(c)] = (porTipo[tipoDe(c)] || 0) + c.valor; });
@@ -372,7 +374,7 @@ function telaInicio() {
   ${novas.join("")}
   ${prox && !novas.length ? `<section class="cartao proxima" role="button" tabindex="0" data-acao="abrir-reserva" data-id="${prox.id}">
     <div class="data-bloco"><b>${+prox.entrada.slice(8, 10)}</b><span>${MESES_C[+prox.entrada.slice(5, 7) - 1]}</span></div>
-    <div class="meio"><span class="pequeno">Próxima hospedagem</span><b>${quandoProx}</b><span class="pequeno">${dataCurta(prox.entrada)} → ${dataCurta(prox.saida)} · ${plural(noites(prox), "noite", "noites")}</span></div>
+    <div class="meio"><span class="pequeno">${hospedadoAgora ? "Hospedado agora" : "Próxima hospedagem"}</span><b>${quandoProx}</b><span class="pequeno">${periodo(prox)} · ${plural(noites(prox), "noite", "noites")}</span></div>
     <span class="seta">${I.dir}</span></section>` : ""}
   <section class="cartao para-onde"><h2>Para onde foi</h2>
     <div class="recebido"><span>Recebido</span><b class="num">${brl(r.recebido)}</b></div>
@@ -573,13 +575,17 @@ function quando(iso) {
   return `em ${new Date(iso).toLocaleDateString("pt-BR")}`;
 }
 
+// Versão do app (trocar a cada publicação): aparece no pé de Ajustes, para conferir se o celular já atualizou.
+const VERSAO = "29/11/2026 · início novo";
+const rodapeVersao = `<p class="versao">Versão ${VERSAO}</p>`;
+
 function telaAjustes() {
   const meuLink = `<section class="cartao"><h2>Meu acesso</h2>
     <div class="fluxo">${tile('<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>', D.eu.tem_codigo ? "verde" : "")}
       <span class="meio">Código de acesso<span class="pequeno">${D.eu.tem_codigo ? "Ativo · entra em qualquer navegador" : "Para entrar em outro navegador"}</span></span>
       <button class="chip" data-acao="codigo">${D.eu.tem_codigo ? "Trocar" : "Criar"}</button></div>
     <div class="botoes-fim" style="margin-top:10px"><button class="botao claro" data-acao="conectar-aparelho" style="flex:2">${I.mais} Outro aparelho</button><button class="botao perigo" data-acao="sair">Sair</button></div></section>`;
-  if (!ehAdm()) return `${cabecalho("Ajustes", "")}${meuLink}`;
+  if (!ehAdm()) return `${cabecalho("Ajustes", "")}${meuLink}${rodapeVersao}`;
   const c = D.config, rel = c.robo_relato || {};
   return `${cabecalho("Ajustes", "")}
   <section class="cartao"><h2>Imóvel</h2>
@@ -597,7 +603,7 @@ function telaAjustes() {
       <button class="chip" data-acao="robo-instalar">${c.robo_ligado ? "Ajustar" : "Ligar"}</button></div>
     ${(rel.avisos || []).slice(0, 3).map((a) => `<div class="selo aviso" style="white-space:normal;margin-top:8px;display:block;border-radius:12px;padding:8px 10px">${esc(a)}</div>`).join("")}
   </section>
-  ${meuLink}`;
+  ${meuLink}${rodapeVersao}`;
 }
 
 const MAX_PESSOAS = 3;
