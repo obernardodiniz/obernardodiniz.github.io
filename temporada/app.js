@@ -369,7 +369,7 @@ function telaInicio() {
     <div class="barras">${meses.map((m, i) => `<button class="barra${m === mesSel ? " atual" : ""}${liq[i] < 0 ? " negativo" : ""}" data-acao="ir-mes" data-mes="${m}" aria-label="${nomeMes(m)}: ${brl(liq[i])}">
       <div style="height:${Math.round((Math.abs(liq[i]) / maior) * 100)}%;animation-delay:${i * 0.03}s"></div><span>${MESES_C[i][0]}</span></button>`).join("")}</div>
   </section>
-  ${proximas.length ? `<div class="secao">Próximas hospedagens</div>${proximas.map((x) => linhaReserva(x)).join("")}` : ""}`;
+  ${proximas.length ? titulo("Próximas hospedagens") + grupo(proximas.map((x) => linhaReserva(x)).join("")) : ""}`;
 }
 
 // Extrato do mês: uma página limpa, com a logo, para salvar em PDF (imprimir › salvar como PDF) ou mandar ao proprietário.
@@ -412,13 +412,17 @@ function abrirExtrato() {
   });
 }
 
-function selosReserva(r) {
-  const s = r.codigo && r.hospede ? [`<span class="selo airbnb">Airbnb</span>`] : [];
-  if (r.situacao === "cancelada") s.push(`<span class="selo ruim">Cancelada</span>`);
-  else if (r.situacao === "sumiu") s.push(`<span class="selo aviso">Saiu do Airbnb</span>`);
-  if (r.valor == null && r.situacao !== "cancelada") s.push(`<span class="selo aviso">Valor a lançar</span>`);
-  if (r.limpeza != null) s.push(`<span class="selo ok">Limpeza</span>`);
-  return s.join("");
+// Listas: linhas agrupadas num cartão só (data | título e detalhe | valor e situação), sem etiquetas soltas.
+const grupo = (linhas) => (linhas ? `<div class="grupo">${linhas}</div>` : "");
+const titulo = (texto, valor = "") => `<div class="secao"><span>${texto}</span>${valor ? `<span class="num">${valor}</span>` : ""}</div>`;
+
+// A situação de uma reserva numa palavra só.
+function estadoReserva(r) {
+  if (r.situacao === "cancelada") return ["Cancelada", "ruim"];
+  if (r.situacao === "sumiu") return ["Saiu do Airbnb", "aviso"];
+  if (r.valor == null) return ["Valor a lançar", "aviso"];
+  if (r.entrada <= hoje() && r.saida > hoje()) return ["Hospedado agora", "ok"];
+  return ["Líquido", ""];
 }
 
 // Atalhos de custo de uma hospedagem: um toque abre o custo já com o tipo e a reserva escolhidos.
@@ -430,17 +434,17 @@ function atalhosCusto(r, comLimpeza = true) {
     + `<button class="atalho" data-acao="custo-da-reserva" data-id="${r.id}">${tile('<path d="M12 5v14M5 12h14"/>')}<span>Outro</span></button>`;
 }
 
-function linhaReserva(r, semAtalho = false) {
-  const adm = ehAdm(), gastos = custosDa(r);
-  const rapida = !semAtalho && adm && r.limpeza == null && r.situacao !== "cancelada"
-    ? `<div class="acao-rapida"><button class="chip" data-acao="limpeza-rapida" data-id="${r.id}">${I.vassoura.replace("<svg", '<svg style="width:15px;height:15px;vertical-align:-2px"')} + Limpeza ${brl(D.config.limpeza_padrao)}</button></div>` : "";
-  const selos = selosReserva(r) + (gastos.length ? `<span class="selo neutro">${plural(gastos.length, "custo", "custos")}</span>` : "");
-  return `<div class="item toque reserva" role="button" tabindex="0" data-acao="abrir-reserva" data-id="${r.id}">
-    <div class="data-bloco"><b>${+r.entrada.slice(8, 10)}</b><span>${MESES_C[+r.entrada.slice(5, 7) - 1]}</span></div>
-    <div class="meio"><div class="titulo">${esc(r.hospede || (r.codigo ? `Reserva ${r.codigo}` : "Reserva"))}</div>
-      <div class="pequeno">${dataCurta(r.entrada)} → ${dataCurta(r.saida)} · ${plural(noites(r), "noite", "noites")}</div>
-      ${selos ? `<div class="selos">${selos}</div>` : ""}${rapida}</div>
-    <div class="direita num">${r.valor != null ? brl(liquidoDa(r)) : "—"}<div class="pequeno">líquido</div></div></div>`;
+// "6–9 nov" quando é no mesmo mês; "28 nov – 1 dez" quando vira o mês.
+const periodo = (r) => r.entrada.slice(0, 7) === r.saida.slice(0, 7)
+  ? `${+r.entrada.slice(8, 10)}–${dataCurta(r.saida)}` : `${dataCurta(r.entrada)} – ${dataCurta(r.saida)}`;
+
+function linhaReserva(r) {
+  const [estado, cls] = estadoReserva(r);
+  return `<div class="fila" role="button" tabindex="0" data-acao="abrir-reserva" data-id="${r.id}">
+    <div class="data-bloco${cls === "ok" ? " agora" : ""}"><b>${+r.entrada.slice(8, 10)}</b><span>${MESES_C[+r.entrada.slice(5, 7) - 1]}</span></div>
+    <div class="meio"><div class="titulo">${esc(r.hospede || (r.codigo ? "Hóspede do Airbnb" : "Hospedagem"))}</div>
+      <div class="sub">${periodo(r)} · ${plural(noites(r), "noite", "noites")}</div></div>
+    <div class="fim"><b class="num">${r.valor != null && r.situacao !== "cancelada" ? brl(liquidoDa(r)) : "—"}</b><span class="estado ${cls}">${estado}</span></div></div>`;
 }
 
 function telaCalendario() {
@@ -465,8 +469,8 @@ function telaCalendario() {
   let detalhe = "";
   if (diaSel != null && diaSel >= ini && diaSel < fim) {
     const r = ativas.find((x) => dia(x.entrada) <= diaSel && diaSel < dia(x.saida));
-    detalhe = `<div class="secao">${dataCurta(deDia(diaSel))}</div>` + (r ? (r.tipo === "bloqueio"
-      ? `<div class="cartao pequeno">Data bloqueada no Airbnb (sem hóspede).</div>` : linhaReserva(r)) : `<div class="cartao pequeno">Noite livre.</div>`);
+    detalhe = titulo(dataCurta(deDia(diaSel))) + (r ? (r.tipo === "bloqueio"
+      ? `<div class="cartao pequeno">Data bloqueada no Airbnb (sem hóspede).</div>` : grupo(linhaReserva(r))) : `<div class="cartao pequeno">Noite livre.</div>`);
   }
   return `${cabecalho("Agenda", `${plural(resumoMes(mesSel).ocupadas, "noite ocupada", "noites ocupadas")} no mês`)}
   ${barraMes()}
@@ -474,8 +478,8 @@ function telaCalendario() {
     <div class="legenda"><span><i style="background:var(--mar)"></i>Reservado</span><span><i style="background:var(--cinza-claro)"></i>Bloqueado</span><span><i style="box-shadow:inset 0 0 0 2px var(--coral)"></i>Hoje</span></div>
   </section>
   ${detalhe}
-  <div class="secao">Reservas do mês</div>
-  ${doMes.length ? doMes.map(linhaReserva).join("") : `<div class="cartao vazio">${I.cal}Nenhuma reserva neste mês.</div>`}
+  ${titulo("Reservas do mês")}
+  ${doMes.length ? grupo(doMes.map(linhaReserva).join("")) : `<div class="cartao vazio">${I.cal}Nenhuma reserva neste mês.</div>`}
   ${ehAdm() && D.config.robo_visto_em ? `<div class="pequeno" style="text-align:center;margin-top:10px">Calendário do Airbnb conferido ${quando(D.config.robo_visto_em)}.</div>` : ""}`;
 }
 
@@ -484,10 +488,13 @@ function telaReservas() {
   const todas = reservas();
   const futuras = todas.filter((r) => r.saida > h), passadas = todas.filter((r) => r.saida <= h).reverse();
   const semValor = todas.filter((r) => r.valor == null && r.situacao !== "cancelada" && r.entrada <= h).length;
+  // Anteriores agrupadas por mês da chegada, com o líquido do mês no título.
+  const porMes = [];
+  passadas.forEach((r) => { const m = r.entrada.slice(0, 7); const g = porMes.find((x) => x.m === m) || (porMes.push({ m, rs: [] }), porMes[porMes.length - 1]); g.rs.push(r); });
   return `${cabecalho("Reservas", semValor && ehAdm() ? `<span class="selo aviso">${plural(semValor, "reserva sem valor", "reservas sem valor")}</span>` : `${plural(todas.length, "reserva", "reservas")} no total`)}
-  <div class="secao">Agora e próximas</div>
-  ${futuras.length ? futuras.map(linhaReserva).join("") : `<div class="cartao vazio">${I.cama}Nenhuma reserva pela frente.</div>`}
-  ${passadas.length ? `<div class="secao">Anteriores</div>${passadas.map(linhaReserva).join("")}` : ""}`;
+  ${titulo("Agora e próximas")}
+  ${futuras.length ? grupo(futuras.map(linhaReserva).join("")) : `<div class="cartao vazio">${I.cama}Nenhuma reserva pela frente.</div>`}
+  ${porMes.map(({ m, rs }) => titulo(nomeMes(m), brl(resumoMes(m).liquido)) + grupo(rs.map(linhaReserva).join(""))).join("")}`;
 }
 
 function linhaCusto(c) {
@@ -495,10 +502,10 @@ function linhaCusto(c) {
   const mini = c.arquivo_id
     ? (img ? `<img class="miniatura" alt="Nota" data-arquivo="${c.arquivo_id}">` : `<div class="miniatura">${I.arquivo}</div>`)
     : `<div class="miniatura cat${guardadoNoCaixa(c) ? " caixa" : ""}">${ic(catDesenho(tipoDe(c)))}</div>`;
-  const tipo = guardadoNoCaixa(c) ? "Guardado no Caixa" : pagoComCaixa(c) ? `${tipoDe(c)} · pago com o Caixa` : tipoDe(c);
-  return `<div class="item toque" role="button" tabindex="0" data-acao="abrir-custo" data-id="${c.id}">${mini}
-    <div class="meio"><div class="titulo">${esc(c.descricao)}</div><div class="pequeno">${dataCurta(c.data)} · ${esc(tipo)}</div></div>
-    <div class="direita num">${brl(c.valor)}</div></div>`;
+  const [estado, cls] = guardadoNoCaixa(c) ? ["Guardado", "ok"] : pagoComCaixa(c) ? ["Do Caixa", "ok"] : [c.arquivo_id ? "Com nota" : "Sem nota", ""];
+  return `<div class="fila" role="button" tabindex="0" data-acao="abrir-custo" data-id="${c.id}">${mini}
+    <div class="meio"><div class="titulo">${esc(c.descricao)}</div><div class="sub">${dataCurta(c.data)} · ${esc(tipoDe(c))}</div></div>
+    <div class="fim"><b class="num">${brl(c.valor)}</b><span class="estado ${cls}">${estado}</span></div></div>`;
 }
 
 // Cartão do Caixa do imóvel: saldo guardado e as últimas entradas e saídas.
@@ -524,7 +531,7 @@ function telaCustos() {
   <section class="cartao"><h2>Total do mês</h2><div style="font-size:30px;font-weight:750;letter-spacing:-.02em" class="num">${brl(r.custos)}</div>
     ${cats.length ? `<div class="linhas" style="margin-top:8px">${cats.map(([k, v]) => `<div class="linha"><span>${esc(k)}</span><span class="num">${brl(v)}</span></div>`).join("")}</div>` : ""}</section>
   ${cartaoCaixa()}
-  ${r.cs.length ? r.cs.slice().reverse().map(linhaCusto).join("") : `<div class="cartao vazio">${I.nota}Nenhum custo em ${MESES[+mesSel.slice(5) - 1]}.</div>`}`;
+  ${r.cs.length ? titulo("Lançamentos do mês") + grupo(r.cs.slice().reverse().map(linhaCusto).join("")) : `<div class="cartao vazio">${I.nota}Nenhum custo em ${MESES[+mesSel.slice(5) - 1]}.</div>`}`;
 }
 
 function quando(iso) {
@@ -742,7 +749,7 @@ function folhaReserva(r) {
         <option value="cancelada"${r.situacao === "cancelada" ? " selected" : ""}>Cancelada</option>
         ${r.situacao === "sumiu" ? `<option value="sumiu" selected>Saiu do calendário do Airbnb</option>` : ""}</select></label>
       <label class="campo"><span>Observação</span><textarea id="r-obs" maxlength="500">${esc(r.obs)}</textarea></label></div></details>
-    ${novo ? "" : `<div class="campo"><span>Custos desta hospedagem</span>${ligados.map(linhaCusto).join("")}
+    ${novo ? "" : `<div class="campo"><span>Custos desta hospedagem</span>${grupo(ligados.map(linhaCusto).join(""))}
       <div class="atalhos">${atalhosCusto(r, false)}</div></div>`}
     <div class="botoes-fim">${novo ? "" : `<button class="botao perigo" id="r-apagar">Apagar</button>`}<button class="botao" id="r-salvar">Salvar</button></div>`);
   carregarMiniaturas(f);
@@ -800,7 +807,7 @@ function verReserva(r) {
     <div class="fluxo entrada">${tile('<path d="M12 19V5M6 11l6-6 6 6"/>', "verde")}<span class="meio">Recebido do Airbnb</span><b class="num">${r.valor != null ? brl(k.valor) : "a lançar"}</b></div>
     ${saidas.map(([nome, desenho, valor]) => `<div class="fluxo">${tile(desenho)}<span class="meio">${esc(nome)}</span><span class="num menos">− ${brl(valor)}</span></div>`).join("")}
     <div class="fluxo total"><span class="meio">Líquido</span><b class="num">${r.valor != null ? brl(liquidoDa(r)) : "—"}</b></div>
-    ${ligados.some((c) => c.arquivo_id) ? `<div class="secao">Notas</div>${ligados.filter((c) => c.arquivo_id).map(linhaCusto).join("")}` : ""}
+    ${ligados.some((c) => c.arquivo_id) ? titulo("Notas") + grupo(ligados.filter((c) => c.arquivo_id).map(linhaCusto).join("")) : ""}
     ${r.obs ? `<p class="pequeno">${esc(r.obs)}</p>` : ""}`);
   carregarMiniaturas(f);
 }
