@@ -309,7 +309,29 @@ function telaInicio() {
     const sobe = agora > antes;
     return `<span class="variacao ${sobe ? "sobe" : "desce"}">${sobe ? "▲" : "▼"} ${fmt(Math.abs(agora - antes))}</span>`;
   };
-  const kpi = (desenho, rotulo, valor, extra = "") => `<div class="kpi">${tile(desenho)}<span class="kpi-valor num">${valor}</span><span class="kpi-rotulo">${rotulo}</span>${extra}</div>`;
+  // Linha dos últimos 6 meses no destaque (uma série só: sem legenda; o ponto marca o mês escolhido).
+  const ultimos = Array.from({ length: 6 }, (_, i) => somarMes(mesSel, i - 5));
+  const tendencia = (() => {
+    const v = ultimos.map((m) => resumoMes(m).liquido), W = 300, H = 46, folga = 6;
+    const min = Math.min(...v), max = Math.max(...v), amp = max - min || 1;
+    const pts = v.map((x, i) => [(i / (v.length - 1)) * W, folga + (1 - (x - min) / amp) * (H - 2 * folga)]);
+    const linha = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+    const [ux, uy] = pts[pts.length - 1];
+    return `<div class="tendencia" role="img" aria-label="Líquido dos últimos 6 meses: ${ultimos.map((m, i) => `${MESES_C[+m.slice(5) - 1]} ${brl(v[i])}`).join(", ")}">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="${linha} L${W} ${H} L0 ${H}Z"/><path class="linha" d="${linha}"/></svg>
+      <i class="ponto" style="left:${(ux / W) * 100}%;top:${(uy / H) * 100}%"></i>
+      <div class="tendencia-meses"><span>${MESES_C[+ultimos[0].slice(5) - 1]}</span><span>${MESES_C[+mesSel.slice(5) - 1]}</span></div></div>`;
+  })();
+  // Anel de ocupação (um valor só, sobre um trilho do mesmo verde mais claro).
+  const anel = (() => {
+    const raio = 22, volta = 2 * Math.PI * raio;
+    return `<svg class="anel" viewBox="0 0 56 56" aria-hidden="true"><circle class="trilho" cx="28" cy="28" r="${raio}"/>
+      <circle class="cheio" cx="28" cy="28" r="${raio}" stroke-dasharray="${((Math.min(ocup, 100) / 100) * volta).toFixed(1)} ${volta.toFixed(1)}"/></svg>`;
+  })();
+  // Para onde foi: uma barra dividida (limpeza, administração, gastos, líquido) com o nome e o valor de cada parte ao lado.
+  const partes = [["Taxa de limpeza", r.limpeza, "p1"], ["Taxa de administração", r.adm, "p2"], ["Gastos com o imóvel", r.custos, "p3"], ["Líquido do proprietário", Math.max(0, r.liquido), "p4"]];
+  const totalPartes = partes.reduce((s, p) => s + p[1], 0) || 1;
+  const fatia = (v) => `${Math.round((v / totalPartes) * 100)}%`;
   const prox = proximas[0];
   const diasAte = prox ? dia(prox.entrada) - dia(hoje()) : 0;
   const quandoProx = !prox ? "" : diasAte <= 0 ? "Hospedado agora" : diasAte === 1 ? "Chega amanhã" : `Chega em ${diasAte} dias`;
@@ -335,16 +357,16 @@ function telaInicio() {
   ${instalar}
   ${barraMes()}
   <section class="destaque">
-    <div class="destaque-topo"><div class="rotulo">Líquido do proprietário em ${MESES[+mesSel.slice(5) - 1]}</div>
+    <div class="destaque-topo"><div class="rotulo">Líquido de ${MESES[+mesSel.slice(5) - 1]}</div>
       <button class="extrato-botao" data-acao="extrato">${ic('<path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"/>')} Extrato</button></div>
-    <div class="valor num">${brl(r.liquido)}</div>
+    <div class="valor">${brl(r.liquido)}</div>
     <div class="nota">${variacao(r.liquido, ant.liquido, brl).replace("variacao", "variacao clara")}${ant.liquido && r.liquido !== ant.liquido ? ` vs ${MESES_C[+somarMes(mesSel, -1).slice(5) - 1]} · ` : ""}${r.semValor.length ? plural(r.semValor.length, "valor a lançar", "valores a lançar") : plural(r.rs.length, "hospedagem", "hospedagens")}</div>
+    ${tendencia}
   </section>
-  <section class="kpis">
-    ${kpi('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>', "Ocupação", `${ocup}%`, variacao(ocup, ocupAnt, (v) => `${v} p.p.`))}
-    ${kpi('<path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 2.6 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3"/>', "Diária média", r.diaria ? brl(r.diaria).replace(/,\d\d$/, "") : "—", variacao(r.diaria, ant.diaria, (v) => brl(v).replace(/,\d\d$/, "")))}
-    ${kpi('<path d="M20 15.5A8 8 0 0 1 8.5 4 8 8 0 1 0 20 15.5z"/>', "Noites", r.ocupadas)}
-    ${kpi(ABAS[2][2], "Hospedagens", r.rs.length)}
+  <section class="cartao desempenho">
+    <div class="d-col"><div class="anel-caixa">${anel}<b>${ocup}%</b></div><span class="d-rotulo">Ocupação</span>${variacao(ocup, ocupAnt, (v) => `${v} p.p.`)}</div>
+    <div class="d-col"><b class="d-valor">${r.diaria ? brl(r.diaria).replace(/,\d\d$/, "") : "—"}</b><span class="d-rotulo">Diária média</span>${variacao(r.diaria, ant.diaria, (v) => brl(v).replace(/,\d\d$/, ""))}</div>
+    <div class="d-col"><b class="d-valor">${r.ocupadas}</b><span class="d-rotulo">${r.ocupadas === 1 ? "Noite" : "Noites"}</span><span class="d-extra">${plural(r.rs.length, "hospedagem", "hospedagens")}</span></div>
   </section>
   ${avisos.join("")}
   ${novas.join("")}
@@ -352,12 +374,15 @@ function telaInicio() {
     <div class="data-bloco"><b>${+prox.entrada.slice(8, 10)}</b><span>${MESES_C[+prox.entrada.slice(5, 7) - 1]}</span></div>
     <div class="meio"><span class="pequeno">Próxima hospedagem</span><b>${quandoProx}</b><span class="pequeno">${dataCurta(prox.entrada)} → ${dataCurta(prox.saida)} · ${plural(noites(prox), "noite", "noites")}</span></div>
     <span class="seta">${I.dir}</span></section>` : ""}
-  <section class="cartao"><h2>Para onde foi</h2>
-    <div class="fluxo entrada">${tile('<path d="M12 19V5M6 11l6-6 6 6"/>', "verde")}<span class="meio">Recebido do Airbnb</span><b class="num">${brl(r.recebido)}</b></div>
-    ${saidas.map(([nome, desenho, valor]) => `<div class="fluxo">${tile(desenho)}<span class="meio">${esc(nome)}
-      <span class="trilho"><i style="width:${r.recebido ? Math.min(100, Math.round((valor / r.recebido) * 100)) : 0}%"></i></span></span>
-      <span class="num menos">− ${brl(valor)}</span></div>`).join("")}
-    <div class="fluxo total"><span class="meio">Líquido do proprietário</span><b class="num">${brl(r.liquido)}</b></div>
+  <section class="cartao para-onde"><h2>Para onde foi</h2>
+    <div class="recebido"><span>Recebido</span><b class="num">${brl(r.recebido)}</b></div>
+    ${r.recebido || r.custos ? `<div class="dividida" role="img" aria-label="${partes.filter((p) => p[1] > 0).map((p) => `${p[0]}: ${brl(p[1])} (${fatia(p[1])})`).join("; ")}">
+      ${partes.filter((p) => p[1] > 0).map((p) => `<i class="${p[2]}" style="flex-grow:${p[1]}" title="${p[0]}: ${brl(p[1])} · ${fatia(p[1])}"></i>`).join("")}</div>` : ""}
+    <div class="partes">
+      ${partes.slice(0, 3).filter((p) => p[1] > 0).map((p) => `<div class="parte"><i class="ponto-cor ${p[2]}"></i><span class="meio">${p[0]} <em>${fatia(p[1])}</em></span><span class="num">− ${brl(p[1])}</span></div>
+        ${p[2] === "p3" ? saidas.filter((s) => s[0] !== "Taxa de limpeza" && s[0] !== "Taxa de administração").map((s) => `<div class="parte sub"><span class="meio">${esc(s[0])}</span><span class="num">${brl(s[2])}</span></div>`).join("") : ""}`).join("")}
+      <div class="parte total"><i class="ponto-cor p4"></i><span class="meio">Líquido do proprietário</span><b class="num">${brl(r.liquido)}</b></div>
+    </div>
   </section>
   ${temCaixa ? cartaoCaixa() : ""}
   ${adm ? `<section class="cartao so-adm"><h2>Administração</h2><div class="linhas">
@@ -366,10 +391,10 @@ function telaInicio() {
     <div class="linha total"><span>Total</span><span class="num">${brl(r.adm + r.limpeza)}</span></div>
   </div></section>` : ""}
   <section class="cartao"><h2>Líquido em ${ano} · <span class="num">${brl(totalAno)}</span></h2>
-    <div class="barras">${meses.map((m, i) => `<button class="barra${m === mesSel ? " atual" : ""}${liq[i] < 0 ? " negativo" : ""}" data-acao="ir-mes" data-mes="${m}" aria-label="${nomeMes(m)}: ${brl(liq[i])}">
-      <div style="height:${Math.round((Math.abs(liq[i]) / maior) * 100)}%;animation-delay:${i * 0.03}s"></div><span>${MESES_C[i][0]}</span></button>`).join("")}</div>
+    <div class="barras">${meses.map((m, i) => `<button class="barra${m === mesSel ? " atual" : ""}${liq[i] < 0 ? " negativo" : ""}" data-acao="ir-mes" data-mes="${m}" aria-label="${nomeMes(m)}: ${brl(liq[i])}" title="${nomeMes(m)}: ${brl(liq[i])}">
+      ${m === mesSel && liq[i] ? `<em style="--k:${(Math.abs(liq[i]) / maior).toFixed(3)}">${brl(liq[i]).replace(/,\d\d$/, "")}</em>` : ""}${liq[i] ? `<div style="height:${Math.max(3, Math.round((Math.abs(liq[i]) / maior) * 100))}%;animation-delay:${i * 0.03}s"></div>` : ""}<span>${MESES_C[i][0]}</span></button>`).join("")}</div>
   </section>
-  ${proximas.length ? titulo("Próximas hospedagens") + grupo(proximas.map((x) => linhaReserva(x)).join("")) : ""}`;
+  ${(() => { const resto = proximas.slice(prox && !novas.length ? 1 : 0); return resto.length ? titulo("Depois") + grupo(resto.map((x) => linhaReserva(x)).join("")) : ""; })()}`;
 }
 
 // Extrato do mês: uma página limpa, com a logo, para salvar em PDF (imprimir › salvar como PDF) ou mandar ao proprietário.

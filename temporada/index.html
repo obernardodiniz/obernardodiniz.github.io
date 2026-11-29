@@ -27,6 +27,8 @@
   --sombra-forte: 0 24px 60px rgba(20, 44, 16, .28); --brilho: rgba(45, 84, 32, .32);
   --gradiente: linear-gradient(145deg, #5a9443 0%, #3b6b2b 55%, #2d5420 100%); --gradiente-coral: linear-gradient(145deg, #5a9443, #2d5420);
   --realce: inset 0 1px 0 rgba(255, 255, 255, .7);
+  /* cores das partes do gráfico "Para onde foi" (validadas para daltonismo, nesta ordem) */
+  --p1: #eb6834; --p2: #2a78d6; --p3: #eda100; --p4: #1baf7a;
   --sobre-mar: #ffffff; --raio: 20px; --mola: cubic-bezier(.2, .9, .25, 1.15); --suavizar: cubic-bezier(.25, .8, .25, 1);
   color-scheme: light;
 }
@@ -37,6 +39,7 @@
     --verde: #7fcf86; --verde-claro: #1a3320; --ambar: #e3b351; --ambar-claro: #382c14; --cinza-claro: #202b21;
     --sombra: 0 1px 1px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .3); --sombra-forte: 0 24px 60px rgba(0, 0, 0, .55);
     --brilho: rgba(0, 0, 0, .4); --realce: inset 0 1px 0 rgba(255, 255, 255, .05);
+    --p1: #d95926; --p2: #3987e5; --p3: #c98500; --p4: #199e70;
     --gradiente: linear-gradient(145deg, #a3d68b, #82c066 55%, #5a9443); --sobre-mar: #0d1a0b;
     color-scheme: dark;
   }
@@ -112,8 +115,45 @@ nav.abas svg { width: 23px; height: 23px; }
   background: radial-gradient(circle, rgba(255, 255, 255, .16), transparent 70%);
 }
 .destaque .rotulo { font-size: 14px; opacity: .85; font-weight: 500; }
-.destaque .valor { font-size: 40px; font-weight: 750; letter-spacing: -.03em; margin: 4px 0 2px; line-height: 1.1; }
-.destaque .nota { font-size: 13px; opacity: .8; }
+.destaque .valor { font-size: 42px; font-weight: 750; letter-spacing: -.03em; margin: 6px 0 4px; line-height: 1.1; }
+.destaque .nota { font-size: 13px; opacity: .85; }
+/* linha dos últimos meses dentro do destaque */
+.tendencia { position: relative; height: 46px; margin: 14px 2px 0; }
+.tendencia svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tendencia .linha { fill: none; stroke: rgba(255, 255, 255, .9); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.tendencia .area { fill: rgba(255, 255, 255, .1); stroke: none; }
+.tendencia .ponto { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #2d5420; }
+.tendencia-meses { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; opacity: .7; }
+/* desempenho do mês: anel de ocupação e dois números */
+.desempenho { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 16px 8px; }
+.d-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; text-align: center; }
+.d-col + .d-col { border-left: 1px solid var(--linha); }
+.anel-caixa { position: relative; width: 56px; height: 56px; display: grid; place-items: center; }
+.anel { position: absolute; inset: 0; transform: rotate(-90deg); }
+.anel circle { fill: none; stroke-width: 6; }
+.anel .trilho { stroke: var(--mar-claro); }
+.anel .cheio { stroke: var(--mar); stroke-linecap: round; transition: stroke-dasharray .8s var(--suavizar); }
+.anel-caixa b { position: relative; font-size: 14px; font-weight: 750; }
+.d-valor { font-size: 22px; font-weight: 750; letter-spacing: -.02em; line-height: 56px; }
+.d-rotulo { font-size: 12px; font-weight: 600; color: var(--suave); }
+.d-extra { font-size: 11px; color: var(--suave); }
+.d-col .variacao { margin-top: 2px; }
+/* para onde foi: barra dividida + legenda com valores */
+.para-onde .recebido { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.para-onde .recebido span { font-size: 14px; color: var(--suave); font-weight: 600; }
+.para-onde .recebido b { font-size: 22px; font-weight: 750; letter-spacing: -.02em; }
+.dividida { display: flex; gap: 2px; height: 10px; border-radius: 99px; overflow: hidden; margin-bottom: 12px; transform-origin: left; animation: encher .9s var(--suavizar) both; }
+.dividida i { display: block; min-width: 4px; }
+.p1 { background: var(--p1); } .p2 { background: var(--p2); } .p3 { background: var(--p3); } .p4 { background: var(--p4); }
+.parte { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 15px; }
+.parte + .parte { border-top: 1px dashed var(--linha); }
+.parte .meio { flex: 1; min-width: 0; }
+.parte em { font-style: normal; font-size: 12px; color: var(--suave); margin-left: 4px; }
+.parte > .num { white-space: nowrap; color: var(--tinta); }
+.ponto-cor { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.parte.sub { padding: 4px 0 4px 20px; font-size: 13px; color: var(--suave); border-top: 0; }
+.parte.sub > .num { color: var(--suave); }
+.parte.total { border-top: 2px solid var(--tinta); margin-top: 6px; padding-top: 12px; font-size: 17px; font-weight: 750; }
 .mesbar { display: flex; align-items: center; justify-content: space-between; margin: 0 0 14px; }
 .mesbar .mes { font-weight: 700; font-size: 18px; text-transform: capitalize; }
 .redondo {
@@ -263,9 +303,12 @@ img.miniatura:not([src]) { color: transparent; font-size: 0; }
 .legenda .l-bloq { border-radius: 3px; background: repeating-linear-gradient(135deg, var(--suave) 0 2px, transparent 2px 4px); }
 
 /* barras do ano */
-.barras { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; align-items: end; height: 120px; margin-top: 8px; }
-.barra { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
-.barra div { width: 100%; border-radius: 6px 6px 3px 3px; background: var(--mar-claro); min-height: 3px; transform-origin: bottom; animation: crescer .7s var(--mola) both; }
+.barras { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; align-items: end; height: 130px; margin-top: 14px; padding-top: 18px; border-bottom: 1px solid var(--linha); }
+.barra { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; padding-bottom: 20px; }
+.barra div { width: 100%; max-width: 18px; border-radius: 4px 4px 0 0; background: var(--mar-claro); min-height: 3px; transform-origin: bottom; animation: crescer .7s var(--mola) both; }
+.barra em { position: absolute; bottom: calc(20px + (100% - 20px) * var(--k, 0) + 4px); font-style: normal; font-size: 11px; font-weight: 750; color: var(--tinta); white-space: nowrap; }
+.barras { padding-top: 22px; }
+.barra span { position: absolute; bottom: 0; }
 .barra.atual div { background: var(--mar); }
 .barra.negativo div { background: var(--coral-claro); }
 .barra span { font-size: 10px; color: var(--suave); font-weight: 700; text-transform: uppercase; }
