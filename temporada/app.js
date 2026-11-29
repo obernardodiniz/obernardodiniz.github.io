@@ -15,6 +15,7 @@ const CATEGORIAS = [
   ["Enxoval", '<path d="M3.5 11h17v7h-17zM3.5 15h17M6.5 11V7.5h11V11M3.5 18v2M20.5 18v2"/>'],
   ["Contas", '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>'],
   ["Condomínio/IPTU", '<path d="M4 21h16M6 21V4h8v17M14 9h4v12M9 8h2M9 12h2M9 16h2"/>'],
+  ["Caixa", '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5V7.2M18.5 9v6"/>'],
   ["Outros", '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>'],
 ];
 const ANTIGAS = { "Material de limpeza": "Limpeza", "Enxoval e utensílios": "Enxoval", "Contas (luz, água, internet)": "Contas", "Condomínio e IPTU": "Condomínio/IPTU", "Itens para hóspedes": "Compras" };
@@ -222,8 +223,16 @@ function contas(r) {
   const valor = r.valor ?? 0, limpeza = r.limpeza ?? 0, adm = Math.round((Math.max(0, valor - limpeza) * r.pct_admin_bp) / 10000);
   return { valor, adm, limpeza, liquido: valor - adm - limpeza };
 }
+// Caixa do imóvel: parte do dinheiro de uma hospedagem guardada para compras futuras.
+// Guardar (categoria "Caixa") sai do líquido do proprietário naquele mês. A compra paga com esse dinheiro
+// (categoria "Caixa: <tipo>") sai só do saldo do Caixa, para não ser descontada duas vezes.
+const CAIXA = "Caixa", DO_CAIXA = "Caixa: ";
+const guardadoNoCaixa = (c) => c.categoria === CAIXA;
+const pagoComCaixa = (c) => c.categoria.startsWith(DO_CAIXA);
+const tipoDe = (c) => catNome(pagoComCaixa(c) ? c.categoria.slice(DO_CAIXA.length) : c.categoria);
+const saldoCaixa = () => D.custos.reduce((s, c) => s + (guardadoNoCaixa(c) ? c.valor : pagoComCaixa(c) ? -c.valor : 0), 0);
 const custosDa = (r) => D.custos.filter((c) => c.reserva_id === r.id);
-const liquidoDa = (r) => contas(r).liquido - custosDa(r).reduce((s, c) => s + c.valor, 0);
+const liquidoDa = (r) => contas(r).liquido - custosDa(r).filter((c) => !pagoComCaixa(c)).reduce((s, c) => s + c.valor, 0);
 // Cancelada só entra na conta se tiver valor (o que o Airbnb pagou mesmo assim).
 const valeNaConta = (r) => r.tipo === "reserva" && (r.situacao !== "cancelada" || r.valor != null);
 const reservas = () => D.reservas.filter((r) => r.tipo === "reserva");
@@ -233,7 +242,7 @@ function resumoMes(mes) {
   const cs = D.custos.filter((c) => c.data.slice(0, 7) === mes);
   let recebido = 0, adm = 0, limpeza = 0;
   rs.forEach((r) => { const k = contas(r); recebido += k.valor; adm += k.adm; limpeza += k.limpeza; });
-  const custos = cs.reduce((s, c) => s + c.valor, 0);
+  const custos = cs.filter((c) => !pagoComCaixa(c)).reduce((s, c) => s + c.valor, 0);
   const ini = dia(`${mes}-01`), fim = dia(`${somarMes(mes, 1)}-01`);
   const ocupadas = reservas().filter((r) => r.situacao !== "cancelada")
     .reduce((s, r) => s + Math.max(0, Math.min(fim, dia(r.saida)) - Math.max(ini, dia(r.entrada))), 0);
@@ -306,7 +315,8 @@ function telaInicio() {
   const quandoProx = !prox ? "" : diasAte <= 0 ? "Hospedado agora" : diasAte === 1 ? "Chega amanhã" : `Chega em ${diasAte} dias`;
   // Para onde foi o dinheiro: taxas e cada tipo de custo, do maior para o menor.
   const porTipo = {};
-  r.cs.forEach((c) => { porTipo[catNome(c.categoria)] = (porTipo[catNome(c.categoria)] || 0) + c.valor; });
+  r.cs.filter((c) => !pagoComCaixa(c)).forEach((c) => { porTipo[tipoDe(c)] = (porTipo[tipoDe(c)] || 0) + c.valor; });
+  const temCaixa = D.custos.some((c) => guardadoNoCaixa(c) || pagoComCaixa(c));
   const saidas = [["Taxa de limpeza", DESENHO_TAXA_LIMPEZA, r.limpeza], ["Taxa de administração", DESENHO_ADM, r.adm],
     ...Object.entries(porTipo).sort((a, b) => b[1] - a[1]).map(([nome, v]) => [nome, catDesenho(nome), v])].filter((x) => x[2] > 0);
   // Reserva que acabou de chegar do Airbnb: aparece em cima, com os atalhos de custo, até alguém tocar em "Pronto".
@@ -349,6 +359,7 @@ function telaInicio() {
       <span class="num menos">− ${brl(valor)}</span></div>`).join("")}
     <div class="fluxo total"><span class="meio">Líquido do proprietário</span><b class="num">${brl(r.liquido)}</b></div>
   </section>
+  ${temCaixa ? cartaoCaixa() : ""}
   ${adm ? `<section class="cartao so-adm"><h2>Administração</h2><div class="linhas">
     <div class="linha"><span>Taxa de administração</span><span class="num">${brl(r.adm)}</span></div>
     <div class="linha"><span>Taxa de limpeza</span><span class="num">${brl(r.limpeza)}</span></div>
@@ -366,7 +377,9 @@ function abrirExtrato() {
   const r = resumoMes(mesSel), mesNome = nomeMes(mesSel);
   const tabelaRes = r.rs.map((x) => { const k = contas(x); return `<tr><td>${dataCurta(x.entrada)} → ${dataCurta(x.saida)}<small>${plural(noites(x), "noite", "noites")}${x.obs ? ` · ${esc(x.obs)}` : ""}</small></td>
     <td class="num">${x.valor != null ? brl(k.valor) : "a lançar"}</td><td class="num">− ${brl(k.limpeza)}</td><td class="num">− ${brl(k.adm)}</td></tr>`; }).join("");
-  const tabelaGastos = r.cs.map((c) => `<tr><td>${dataCurta(c.data)}</td><td>${esc(c.descricao)}<small>${esc(catNome(c.categoria))}</small></td><td class="num">− ${brl(c.valor)}</td></tr>`).join("");
+  const tabelaGastos = r.cs.map((c) => `<tr><td>${dataCurta(c.data)}</td><td>${esc(c.descricao)}<small>${esc(pagoComCaixa(c) ? `${tipoDe(c)} · pago com o Caixa` : guardadoNoCaixa(c) ? "Guardado no Caixa do imóvel" : tipoDe(c))}</small></td>
+    <td class="num">${pagoComCaixa(c) ? `${brl(c.valor)}<small>do Caixa</small>` : `− ${brl(c.valor)}`}</td></tr>`).join("");
+  const temCaixa = D.custos.some((c) => guardadoNoCaixa(c) || pagoComCaixa(c));
   const v = document.createElement("div");
   v.className = "extrato";
   v.innerHTML = `<div class="extrato-acoes"><button class="redondo" data-e="fechar" aria-label="Fechar">${I.x}</button>
@@ -384,12 +397,13 @@ function abrirExtrato() {
       ${tabelaRes ? `<table><thead><tr><th>Período</th><th>Recebido</th><th>Limpeza</th><th>Administração</th></tr></thead><tbody>${tabelaRes}</tbody></table>` : `<p class="ex-vazio">Nenhuma hospedagem neste mês.</p>`}
       <h2>Gastos com o imóvel</h2>
       ${tabelaGastos ? `<table><thead><tr><th>Data</th><th>O que foi</th><th>Valor</th></tr></thead><tbody>${tabelaGastos}</tbody></table>` : `<p class="ex-vazio">Nenhum gasto neste mês.</p>`}
-      <footer>Ocupação ${r.diasMes ? Math.round((r.ocupadas / r.diasMes) * 100) : 0}% · ${plural(r.ocupadas, "noite", "noites")} · Gerado em ${new Date().toLocaleDateString("pt-BR")} · Terê House's</footer>
+      <footer>Ocupação ${r.diasMes ? Math.round((r.ocupadas / r.diasMes) * 100) : 0}% · ${plural(r.ocupadas, "noite", "noites")}${temCaixa ? ` · Saldo do Caixa do imóvel: ${brl(saldoCaixa())}` : ""} · Gerado em ${new Date().toLocaleDateString("pt-BR")} · Terê House's</footer>
     </article>`;
   document.body.append(v);
   document.body.classList.add("com-extrato");
+  travarFundo();
   requestAnimationFrame(() => requestAnimationFrame(() => v.classList.add("aberto")));
-  const fechar = () => { v.classList.remove("aberto"); document.body.classList.remove("com-extrato"); setTimeout(() => v.remove(), 300); };
+  const fechar = () => { v.classList.remove("aberto"); document.body.classList.remove("com-extrato"); setTimeout(() => { v.remove(); soltarFundo(); }, 300); };
   v.addEventListener("click", (e) => {
     const b = e.target.closest("[data-e]"); if (!b) return;
     if (b.dataset.e === "fechar") fechar();
@@ -411,7 +425,7 @@ function selosReserva(r) {
 function atalhosCusto(r, comLimpeza = true) {
   const limpeza = comLimpeza && r.limpeza == null
     ? `<button class="atalho" data-acao="limpeza-rapida" data-id="${r.id}">${tile(DESENHO_TAXA_LIMPEZA, "verde")}<span>Taxa limpeza</span></button>` : "";
-  return limpeza + CATEGORIAS.slice(0, 3).map(([nome, desenho]) =>
+  return limpeza + CATEGORIAS.filter(([nome]) => ["Manutenção", "Compras", CAIXA].includes(nome)).map(([nome, desenho]) =>
     `<button class="atalho" data-acao="custo-da-reserva" data-id="${r.id}" data-cat="${esc(nome)}">${tile(desenho)}<span>${esc(nome)}</span></button>`).join("")
     + `<button class="atalho" data-acao="custo-da-reserva" data-id="${r.id}">${tile('<path d="M12 5v14M5 12h14"/>')}<span>Outro</span></button>`;
 }
@@ -480,21 +494,36 @@ function linhaCusto(c) {
   const img = c.arquivo_id && /^image\//.test(c.arquivo_tipo || "");
   const mini = c.arquivo_id
     ? (img ? `<img class="miniatura" alt="Nota" data-arquivo="${c.arquivo_id}">` : `<div class="miniatura">${I.arquivo}</div>`)
-    : `<div class="miniatura cat">${ic(catDesenho(c.categoria))}</div>`;
+    : `<div class="miniatura cat${guardadoNoCaixa(c) ? " caixa" : ""}">${ic(catDesenho(tipoDe(c)))}</div>`;
+  const tipo = guardadoNoCaixa(c) ? "Guardado no Caixa" : pagoComCaixa(c) ? `${tipoDe(c)} · pago com o Caixa` : tipoDe(c);
   return `<div class="item toque" role="button" tabindex="0" data-acao="abrir-custo" data-id="${c.id}">${mini}
-    <div class="meio"><div class="titulo">${esc(c.descricao)}</div><div class="pequeno">${dataCurta(c.data)} · ${esc(catNome(c.categoria))}</div></div>
+    <div class="meio"><div class="titulo">${esc(c.descricao)}</div><div class="pequeno">${dataCurta(c.data)} · ${esc(tipo)}</div></div>
     <div class="direita num">${brl(c.valor)}</div></div>`;
+}
+
+// Cartão do Caixa do imóvel: saldo guardado e as últimas entradas e saídas.
+function cartaoCaixa() {
+  const movs = D.custos.filter((c) => guardadoNoCaixa(c) || pagoComCaixa(c)).slice().reverse();
+  if (!movs.length && !ehAdm()) return "";
+  return `<section class="cartao caixa-cartao">
+    <div class="caixa-topo">${tile(catDesenho(CAIXA), "verde")}<span class="meio"><span class="pequeno">Caixa do imóvel</span><b class="num">${brl(saldoCaixa())}</b></span>
+      ${ehAdm() ? `<button class="chip" data-acao="guardar-caixa">${I.mais.replace("<svg", '<svg style="width:15px;height:15px;vertical-align:-3px"')} Guardar</button>` : ""}</div>
+    ${movs.length ? `<div class="caixa-movs">${movs.slice(0, 4).map((c) => `<div class="linha"><span>${dataCurta(c.data)} · ${esc(c.descricao)}</span>
+      <span class="num ${guardadoNoCaixa(c) ? "entra" : "menos"}">${guardadoNoCaixa(c) ? "+" : "−"} ${brl(c.valor)}</span></div>`).join("")}</div>`
+      : `<p class="pequeno" style="margin:10px 0 0">Guarde parte de uma hospedagem para compras futuras do imóvel.</p>`}
+  </section>`;
 }
 
 function telaCustos() {
   const r = resumoMes(mesSel);
   const porCat = {};
-  r.cs.forEach((c) => { porCat[c.categoria] = (porCat[c.categoria] || 0) + c.valor; });
+  r.cs.filter((c) => !pagoComCaixa(c)).forEach((c) => { porCat[tipoDe(c)] = (porCat[tipoDe(c)] || 0) + c.valor; });
   const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
   return `${cabecalho("Custos", "")}
   ${barraMes()}
   <section class="cartao"><h2>Total do mês</h2><div style="font-size:30px;font-weight:750;letter-spacing:-.02em" class="num">${brl(r.custos)}</div>
     ${cats.length ? `<div class="linhas" style="margin-top:8px">${cats.map(([k, v]) => `<div class="linha"><span>${esc(k)}</span><span class="num">${brl(v)}</span></div>`).join("")}</div>` : ""}</section>
+  ${cartaoCaixa()}
   ${r.cs.length ? r.cs.slice().reverse().map(linhaCusto).join("") : `<div class="cartao vazio">${I.nota}Nenhum custo em ${MESES[+mesSel.slice(5) - 1]}.</div>`}`;
 }
 
@@ -621,14 +650,34 @@ function telaErro(e) {
 }
 
 // ---------- folhas (janelas que sobem) ----------
+// Com uma janela aberta, só ela rola: a página de trás fica parada no lugar. No iPhone "overflow: hidden"
+// sozinho não segura o fundo, por isso o corpo da página é fixado e volta para a mesma altura ao fechar.
+let travas = 0, rolagemGuardada = 0;
+function travarFundo() {
+  if (travas++ > 0) return;
+  rolagemGuardada = window.scrollY;
+  Object.assign(document.body.style, { position: "fixed", top: `-${rolagemGuardada}px`, left: "0", right: "0", overflow: "hidden" });
+}
+function soltarFundo() {
+  if (travas === 0 || --travas > 0) return;
+  Object.assign(document.body.style, { position: "", top: "", left: "", right: "", overflow: "" });
+  window.scrollTo(0, rolagemGuardada);
+}
+
 function abrirFolha(html) {
   const n = document.querySelectorAll(".folha").length;
   const veu = document.createElement("div"), f = document.createElement("div");
   veu.className = "veu"; f.className = "folha"; veu.style.zIndex = 40 + n * 2; f.style.zIndex = 41 + n * 2;
   f.innerHTML = `<div class="alca"></div>${html}`;
   document.body.append(veu, f);
+  travarFundo();
   requestAnimationFrame(() => requestAnimationFrame(() => { veu.classList.add("aberto"); f.classList.add("aberta"); }));
-  const fechar = () => { veu.classList.remove("aberto"); f.style.transform = ""; f.classList.remove("aberta"); setTimeout(() => { veu.remove(); f.remove(); }, 450); };
+  let fechada = false;
+  const fechar = () => {
+    if (fechada) return; fechada = true;
+    veu.classList.remove("aberto"); f.style.transform = ""; f.classList.remove("aberta");
+    setTimeout(() => { veu.remove(); f.remove(); soltarFundo(); }, 450);
+  };
   veu.addEventListener("click", fechar);
   // arrastar a alça para baixo fecha
   let y0 = null, dy = 0;
@@ -745,7 +794,7 @@ function verReserva(r) {
   const k = contas(r);
   const ligados = custosDa(r);
   const saidas = [["Taxa de limpeza", DESENHO_TAXA_LIMPEZA, k.limpeza], ["Taxa de administração", DESENHO_ADM, k.adm],
-    ...ligados.map((c) => [c.descricao, catDesenho(c.categoria), c.valor])].filter((x) => x[2] > 0);
+    ...ligados.filter((c) => !pagoComCaixa(c)).map((c) => [c.descricao, catDesenho(tipoDe(c)), c.valor])].filter((x) => x[2] > 0);
   const { f } = abrirFolha(`<h3>${esc(r.hospede || "Reserva")}</h3>
     <p class="pequeno" style="margin-top:-8px">${dataCurta(r.entrada)} → ${dataCurta(r.saida)} · ${plural(noites(r), "noite", "noites")}</p>
     <div class="fluxo entrada">${tile('<path d="M12 19V5M6 11l6-6 6 6"/>', "verde")}<span class="meio">Recebido do Airbnb</span><b class="num">${r.valor != null ? brl(k.valor) : "a lançar"}</b></div>
@@ -762,7 +811,8 @@ function folhaCusto(c) {
   const novo = !c?.id;
   c = { data: hoje(), categoria: CATEGORIAS[0][0], ...c }; // atalho da reserva já traz tipo, data e hospedagem
   let arquivo = c.arquivo_id ? { id: c.arquivo_id, tipo: c.arquivo_tipo } : null; // {id} já na nuvem ou {blob, tipo} novo
-  let categoria = catNome(c.categoria);
+  let categoria = tipoDe(c), usarCaixa = pagoComCaixa(c);
+  const disponivel = saldoCaixa() + (!novo && pagoComCaixa(c) ? c.valor : 0); // ao editar, a própria compra volta ao saldo
   const opcoesReserva = reservas().filter((r) => r.situacao !== "cancelada")
     .sort((a, b) => Math.abs(dia(a.entrada) - dia(c.data)) - Math.abs(dia(b.entrada) - dia(c.data))).slice(0, 15);
   const { f, fechar } = abrirFolha(`<h3>${novo ? "Novo custo" : "Custo"}</h3>
@@ -772,14 +822,27 @@ function folhaCusto(c) {
     <label class="campo"><span>Valor (R$)</span><input id="k-valor" inputmode="decimal" value="${mostrarReais(c.valor)}" placeholder="0,00"></label>
     <label class="campo"><span>O que foi</span><input id="k-desc" value="${esc(c.descricao)}" maxlength="120" placeholder="Ex.: troca do chuveiro"></label>
     <div class="campo"><span>Tipo</span><div class="tiles" id="k-cat">${(CATEGORIAS.some((x) => x[0] === categoria) ? CATEGORIAS : [...CATEGORIAS, [categoria, catDesenho(categoria)]])
-      .map(([n, d]) => `<button class="tile-opcao" data-c="${esc(n)}">${tile(d)}<span>${esc(n)}</span></button>`).join("")}</div></div>
+      .map(([n, d]) => `<button class="tile-opcao" data-c="${esc(n)}">${tile(d)}<span>${esc(n.split("/")[0])}</span></button>`).join("")}</div></div>
+    <button class="caixa-opcao" id="k-caixa" type="button"><span class="interruptor"></span>
+      <span class="meio"><b>Pagar com o dinheiro do Caixa</b><span class="pequeno">Saldo: ${brl(disponivel)} · não desconta de novo do proprietário</span></span></button>
+    <p class="pequeno" id="k-caixa-explica" hidden style="margin:-4px 2px 14px">Este valor sai do líquido do proprietário neste mês e fica guardado para compras futuras do imóvel.</p>
     <div class="dupla"><label class="campo"><span>Data</span><input type="date" id="k-data" value="${c.data}"></label>
     <label class="campo"><span>Hospedagem (opcional)</span><select id="k-reserva"><option value="">Nenhuma</option>
       ${opcoesReserva.map((r) => `<option value="${r.id}"${r.id === c.reserva_id ? " selected" : ""}>${dataCurta(r.entrada)} · ${esc(r.hospede || r.codigo || "reserva")}</option>`).join("")}</select></label></div>
     <div class="botoes-fim">${novo ? "" : `<button class="botao perigo" id="k-apagar">Apagar</button>`}<button class="botao" id="k-salvar">Salvar</button></div>`);
 
-  const marcarCat = () => $("#k-cat", f).querySelectorAll(".tile-opcao").forEach((b) => b.classList.toggle("ligado", b.dataset.c === categoria));
+  const marcarCat = () => {
+    $("#k-cat", f).querySelectorAll(".tile-opcao").forEach((b) => b.classList.toggle("ligado", b.dataset.c === categoria));
+    const guardar = categoria === CAIXA;
+    if (guardar) usarCaixa = false;
+    $("#k-caixa", f).hidden = guardar || (disponivel <= 0 && !usarCaixa);
+    $("#k-caixa", f).classList.toggle("ligado", usarCaixa);
+    $("#k-caixa-explica", f).hidden = !guardar;
+    $("#k-foto", f).hidden = guardar; // guardar dinheiro não tem nota
+    $("#k-desc", f).placeholder = guardar ? "Ex.: guardar para trocar o sofá" : "Ex.: troca do chuveiro";
+  };
   $("#k-cat", f).addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) { categoria = b.dataset.c; marcarCat(); } });
+  $("#k-caixa", f).addEventListener("click", () => { usarCaixa = !usarCaixa; marcarCat(); });
   marcarCat();
 
   const desenharFoto = async () => {
@@ -812,14 +875,18 @@ function folhaCusto(c) {
   desenharFoto();
 
   $("#k-salvar", f).addEventListener("click", (e) => ocupado(e.currentTarget, async () => {
-    const valor = lerReais($("#k-valor", f).value), descricao = $("#k-desc", f).value.trim(), data = $("#k-data", f).value;
-    if (!valor || Number.isNaN(valor)) throw new Error("Digite o valor do custo.");
+    const guardar = categoria === CAIXA;
+    const valor = lerReais($("#k-valor", f).value), data = $("#k-data", f).value;
+    const descricao = $("#k-desc", f).value.trim() || (guardar ? "Guardado para compras futuras" : "");
+    if (!valor || Number.isNaN(valor)) throw new Error(guardar ? "Digite quanto vai guardar." : "Digite o valor do custo.");
     if (!descricao) throw new Error("Diga o que foi o custo.");
     if (!data) throw new Error("Escolha a data.");
-    let arquivoId = arquivo?.id || null;
-    if (arquivo?.blob) arquivoId = await rpc("ab_arquivo_por", { p_token: token, p_tipo: arquivo.tipo, p_base64: await paraBase64(arquivo.blob) });
-    await rpc("ab_custo_salvar", { p_token: token, p_c: { id: c.id, data, descricao, categoria, valor, reserva_id: $("#k-reserva", f).value, arquivo_id: arquivoId } });
-    fechar(); avisar(novo ? "Custo lançado" : "Custo salvo"); await recarregar();
+    if (usarCaixa && valor > disponivel) throw new Error(`O Caixa tem só ${brl(disponivel)}.`);
+    let arquivoId = guardar ? null : arquivo?.id || null;
+    if (!guardar && arquivo?.blob) arquivoId = await rpc("ab_arquivo_por", { p_token: token, p_tipo: arquivo.tipo, p_base64: await paraBase64(arquivo.blob) });
+    const categoriaFinal = guardar ? CAIXA : usarCaixa ? DO_CAIXA + categoria : categoria;
+    await rpc("ab_custo_salvar", { p_token: token, p_c: { id: c.id, data, descricao, categoria: categoriaFinal, valor, reserva_id: $("#k-reserva", f).value, arquivo_id: arquivoId } });
+    fechar(); avisar(guardar ? `${brl(valor)} guardados no Caixa` : usarCaixa ? "Pago com o Caixa" : novo ? "Custo lançado" : "Custo salvo"); await recarregar();
   }).catch(() => {}));
   $("#k-apagar", f)?.addEventListener("click", async (e) => {
     if (!(await perguntar("Apagar custo?", "O custo e a foto da nota somem. Isto não tem volta.", "Apagar"))) return;
@@ -1019,6 +1086,7 @@ const ACOES = {
   "robo-instalar": () => folhaRoboInstalar(),
   calendario: () => folhaCalendario(),
   extrato: () => abrirExtrato(),
+  "guardar-caixa": () => folhaCusto({ categoria: CAIXA }),
   codigo: () => folhaCodigo(),
   "custo-da-reserva": (b) => {
     const r = D.reservas.find((x) => x.id === b.dataset.id);
