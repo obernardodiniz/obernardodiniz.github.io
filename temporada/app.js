@@ -1149,5 +1149,22 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 const observarAjustes = new MutationObserver(() => { if ($("#pessoas") && !$("#pessoas").dataset.ok) { $("#pessoas").dataset.ok = "1"; listarPessoas(); } });
 observarAjustes.observe(app, { childList: true, subtree: false });
 
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+// Atualização sozinha: ao voltar para o app, ele pergunta se há versão nova; se houver, a versão nova assume
+// e a página recarrega na hora (menos com uma janela aberta, para não perder o que está sendo digitado).
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  const jaTinhaVersao = !!navigator.serviceWorker.controller;
+  let recarregar = false;
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      if (recarregar && !document.querySelector(".folha, .extrato")) location.reload();
+      else reg.update().catch(() => {});
+    });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!jaTinhaVersao) return; // primeira instalação: a página já é a mais nova
+    if (document.querySelector(".folha, .extrato")) recarregar = true;
+    else location.reload();
+  });
+}
 mostrar();
