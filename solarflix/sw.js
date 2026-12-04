@@ -1,6 +1,6 @@
 // SolarFlix: a página sempre vem da internet primeiro (assim a versão nova aparece na hora);
 // a cópia guardada só é usada sem internet. Fotos e fontes ficam guardadas para abrir rápido.
-const CACHE = "solarflix-6";
+const CACHE = "solarflix-7";
 const BASE = ["./", "index.html", "distribuidoras.js", "manifest.webmanifest", "img/logo.svg", "img/icone-180.png", "img/icone-192.png", "img/icone-512.png"];
 self.addEventListener("install", (e) => {
   self.skipWaiting();
